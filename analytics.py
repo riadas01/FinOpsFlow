@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+from statistics import median
 
 def money(x): return Decimal(x).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
@@ -19,6 +20,23 @@ def daily(db, service=None):
     # Assumption: a date with no billing rows means zero spend.
     start, end = min(out), max(out)
     return [(start + timedelta(i), out.get(start + timedelta(i), Decimal(0))) for i in range((end - start).days + 1)]
+
+def anomalies(db, window=14, threshold=3.5):
+    found = []
+    for service in totals(db, "service"):
+        s = daily(db, service)
+        for i in range(window, len(s)):
+            past = [float(v) for _, v in s[i-window:i]]
+            base = median(past)
+            mad = median(abs(v - base) for v in past)
+            scale = max(1.4826 * mad, 0.05 * abs(base), 1.0)  # floor avoids divide-by-zero noise
+            score = (float(s[i][1]) - base) / scale
+            if score > threshold:
+                found.append({"date": s[i][0].isoformat(), "service": service, "score": round(score, 2),
+                    "severity": "high" if score > 2 * threshold else "medium",
+                    "baseline": money(str(base)), "impact": money(s[i][1] - Decimal(str(base))),
+                    "method": f"rolling median/MAD, {window} days"})
+    return found
 
 def unit_cost(total, units):
     if units < 0: raise ValueError("units cannot be negative")
