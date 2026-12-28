@@ -41,3 +41,15 @@ def anomalies(db, window=14, threshold=3.5):
 def unit_cost(total, units):
     if units < 0: raise ValueError("units cannot be negative")
     return None if units == 0 else (Decimal(total) / Decimal(units)).quantize(Decimal("0.000001"))
+
+def recommendations(db):
+    recs = [{"category": "unexpected_spend", "finding": f"{a['service']} spiked on {a['date']}", "evidence": a,
+             "action": "Review usage and recent changes for this service", "estimated_savings": None,
+             "limitation": "Billing data alone cannot show the cause"} for a in anomalies(db)]
+    by = totals(db, "service"); total = sum(by.values())
+    for s, v in by.items():
+        if total > 0 and v / total > Decimal("0.4"):
+            recs.append({"category": "concentration", "finding": f"{s} is {v/total:.0%} of spend", "evidence": {"cost": v, "total": total},
+                "action": "Check utilization before considering rightsizing", "estimated_savings": None,
+                "limitation": "High cost does not mean waste"})
+    return recs
