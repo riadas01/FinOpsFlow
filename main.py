@@ -1,6 +1,6 @@
 from contextlib import closing
 from fastapi import FastAPI, HTTPException, Query, UploadFile
-from app import analytics, ingest
+from app import analytics, budget, ingest
 from app.forecast import forecast
 
 app = FastAPI(title="FinOpsFlow X")
@@ -35,3 +35,10 @@ def unit(units: int): return run(lambda db: {"cost_per_unit": analytics.unit_cos
 
 @app.get("/api/v1/recommendations")
 def recs(): return run(analytics.recommendations)
+
+@app.get("/api/v1/budget")
+def budget_status(month: str, amount: str):
+    def check(db):
+        try: return budget.status(db, month, amount)
+        except ArithmeticError: raise ValueError("Invalid amount")
+    return run(check)
