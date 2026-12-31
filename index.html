@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinOpsFlow</title><style>
+:root{--bg:#f3f6f5;--ink:#10302b;--line:#c5d3cf;--bar:#0f766e;--alert:#a8324a;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1e1c;--ink:#e3efec;--line:#2c4641;--bar:#4fc3b3;--alert:#ff8fa3}}
+body{margin:0 auto;max-width:44rem;padding:1.5rem;background:var(--bg);color:var(--ink);font:1rem/1.5 "Segoe UI",system-ui,sans-serif}
+h1{font:2rem Georgia,serif}h2{font-size:1.1rem;border-bottom:2px solid var(--ink);margin-top:2rem}
+.row{border-bottom:1px solid var(--line);padding:.5rem 0;font-variant-numeric:tabular-nums}
+.bar{height:.5rem;background:var(--bar)}#alerts .row{color:var(--alert)}
+</style></head><body>
+<h1>FinOpsFlow</h1>
+<label>Upload an AWS-style billing CSV <input type="file" id="file" accept=".csv"></label>
+<p id="msg" role="status"></p>
+<h2>Cost by service (USD)</h2><div id="costs"></div>
+<h2>Cost spikes to check</h2><div id="alerts"></div>
+<script>
+const $=id=>document.getElementById(id);
+async function get(u,o){const r=await fetch(u,o),j=await r.json();if(!r.ok)throw Error(j.detail);return j}
+function row(box,text,width){const d=document.createElement("div");d.className="row";d.textContent=text;
+ if(width!==undefined){const b=document.createElement("div");b.className="bar";b.style.width=width+"%";d.append(b)}$(box).append(d)}
+async function load(){
+ const c=await get("/api/v1/costs"),a=await get("/api/v1/anomalies");
+ $("costs").textContent="";$("alerts").textContent="";
+ const max=Math.max(...Object.values(c).map(Number),1);
+ for(const [s,v] of Object.entries(c))row("costs",s+": "+v,Math.max(0,v/max*100));
+ if(!Object.keys(c).length)row("costs","No data yet. Upload a CSV to start.");
+ for(const x of a)row("alerts",x.date+" "+x.service+": "+x.impact+" above usual");
+ if(!a.length)row("alerts","No spikes found.")}
+$("file").onchange=async e=>{const f=new FormData();f.append("file",e.target.files[0]);
+ try{const r=await get("/api/v1/uploads/aws",{method:"POST",body:f});
+  $("msg").textContent=r.duplicate_file?"This file was already uploaded.":r.accepted+" rows added, "+r.rejected.length+" rejected.";await load()}
+ catch(err){$("msg").textContent="Upload failed: "+err.message}};
+load().catch(err=>$("msg").textContent="Could not load data: "+err.message);
+</script></body></html>

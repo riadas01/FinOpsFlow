@@ -1,5 +1,7 @@
 from contextlib import closing
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from app import analytics, budget, ingest
 from app.forecast import forecast
 
@@ -42,3 +44,6 @@ def budget_status(month: str, amount: str):
         try: return budget.status(db, month, amount)
         except ArithmeticError: raise ValueError("Invalid amount")
     return run(check)
+
+@app.get("/")
+def dashboard(): return FileResponse(Path(__file__).parent / "static" / "index.html")
