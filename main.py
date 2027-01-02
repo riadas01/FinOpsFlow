@@ -1,7 +1,9 @@
+import csv
+import io
 from contextlib import closing
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from app import analytics, budget, ingest
 from app.forecast import forecast
 
@@ -47,3 +49,17 @@ def budget_status(month: str, amount: str):
 
 @app.get("/")
 def dashboard(): return FileResponse(Path(__file__).parent / "static" / "index.html")
+
+@app.get("/api/v1/export/costs.csv")
+def export_costs(group: str = "service"):
+    def build(db):
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow([group, "cost_usd"])
+        for key, value in analytics.totals(db, group).items():
+            # Stop spreadsheet apps from running uploaded text as a formula.
+            safe = "'" + key if key.startswith(("=", "+", "-", "@")) else key
+            writer.writerow([safe, value])
+        return Response(out.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=costs.csv"})
+    return run(build)
